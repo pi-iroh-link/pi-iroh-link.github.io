@@ -1,0 +1,36 @@
+:root {
+	color-scheme: light dark;
+	background: Canvas;
+	color: CanvasText;
+	font:
+		1rem / 1.5 system-ui,
+		sans-serif;
+}
+body {
+	margin: 0;
+}
+#notice {
+	box-sizing: border-box;
+	min-height: 100dvh;
+	display: grid;
+	place-content: center;
+	gap: 1rem;
+	padding: 1.5rem;
+	text-align: center;
+}
+#act {
+	min-height: 48px;
+	padding: 0 1.5rem;
+	font: inherit;
+}
+#pi {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+[hidden],
+#notice[hidden] {
+	display: none;
+}
