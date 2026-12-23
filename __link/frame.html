@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pi Roam</title>
+<script>
+// Stands in for Pi's sandboxed frames (HTML widgets, file previews): a browser asks no service worker for those, so
+// their address would reach this website and not the Pi. `shim.js`, in Pi's page, fetches the page and posts it here.
+// Only ever in a sandbox: with an origin of its own, what is written here reaches neither the device's key nor Pi.
+if (window.origin === "null")
+	addEventListener("message", ({ source, data }) => {
+		if (source !== parent || typeof data?.piIrohLinkPage !== "string") return;
+		document.open();
+		document.write(data.piIrohLinkPage);
+		document.close();
+	});
+</script>
+</head>
+<body></body>
+</html>

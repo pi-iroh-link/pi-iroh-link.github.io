@@ -177,9 +177,11 @@ function bodyOf(port) {
 /** Pi's page `html` with the script giving it WebSockets over the link, allowed by the page's own nonce. */
 function withShim(html, init) {
 	const headers = new Headers(init.headers);
+	// Only Pi's own pages have one: a page shown in a frame of theirs is left alone.
 	const nonce = /'nonce-([^']+)'/.exec(headers.get("content-security-policy") ?? "")?.[1];
+	if (nonce === undefined) return new Response(html, init);
 	headers.delete("content-length");
-	const script = `<script nonce="${nonce ?? ""}" src="/__link/shim.js"></script>`;
+	const script = `<script nonce="${nonce}" src="/__link/shim.js"></script>`;
 	const at = /<!doctype[^>]*>(\s*<html[^>]*>)?(\s*<head[^>]*>)?/i.exec(html)?.[0].length ?? 0;
 	return new Response(html.slice(0, at) + script + html.slice(at), { status: init.status, headers });
 }

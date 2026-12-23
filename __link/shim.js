@@ -1,4 +1,5 @@
-// Runs first in Pi's page: `WebSocket`s to the page's own origin go over the link, since a service worker sees none.
+// Runs first in Pi's page, for the two things a service worker never sees: `WebSocket`s to the page's own origin, which
+// go over the link from here, and sandboxed frames (below).
 // The WebSocket protocol (RFC 6455, the client's side) is spoken here, on a stream of raw bytes the top document opens.
 // Written here and not there, so what the page gets is made of its own window's `ArrayBuffer` and `Event`.
 
@@ -214,6 +215,50 @@
 		out.set(mask, 2 + long);
 		for (let at = 0; at < bytes.length; at++) out[6 + long + at] = bytes[at] ^ mask[at & 3];
 		return out;
+	}
+
+	/** Pi's sandboxed frames, by the address each was given, until `frame.html` stood in and got its page. */
+	const framed = new Map();
+	const setAttribute = Element.prototype.setAttribute;
+
+	/** `frame.html` in place of a sandboxed frame's address here: a browser asks no service worker for such a frame. */
+	HTMLIFrameElement.prototype.setAttribute = function (name, value) {
+		const sandbox = this.getAttribute("sandbox");
+		const to = name.toLowerCase() === "src" ? new URL(value, location.href) : undefined;
+		if (to?.origin !== location.origin || sandbox === null || /\ballow-same-origin\b/i.test(sandbox))
+			return setAttribute.call(this, name, value);
+		framed.set(this, to.href);
+		// `frame.html` runs a script; the page then written there runs only what its own policy allows.
+		if (!/\ballow-scripts\b/i.test(sandbox)) setAttribute.call(this, "sandbox", `${sandbox} allow-scripts`.trim());
+		setAttribute.call(this, name, "/__link/frame.html");
+	};
+
+	// Heard before the frame's own listeners: Pi counts a frame's loads, and `frame.html`'s is none of them.
+	document.addEventListener(
+		"load",
+		(event) => {
+			// Kept: an event forgets its target once it is over.
+			const frame = event.target;
+			const url = framed.get(frame);
+			if (url === undefined) return;
+			framed.delete(frame);
+			event.stopImmediatePropagation();
+			void pageOf(url).then((page) => frame.contentWindow?.postMessage({ piIrohLinkPage: page }, "*"));
+		},
+		true,
+	);
+
+	/** The page at `url` with its policy, which comes as a header, written into it ahead of everything it holds. */
+	async function pageOf(url) {
+		const answer = await fetch(url).catch(() => undefined);
+		const policy = answer?.headers.get("content-security-policy");
+		if (!answer?.ok || !policy) return "<!doctype html><p>This can't be shown now.</p>";
+		const html = await answer.text();
+		// These two mean nothing in a page: the frame's own sandbox stands, and Pi's page is the one framing it.
+		const kept = policy.split(";").filter((each) => !/^\s*(sandbox|frame-ancestors)\b/i.test(each));
+		const text = kept.join(";").replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+		const at = /^(?:\s|<!--[\s\S]*?-->)*<!doctype\s+html\b[^>]*>/i.exec(html)?.[0].length ?? 0;
+		return `${html.slice(0, at)}<meta http-equiv="content-security-policy" content="${text}">${html.slice(at)}`;
 	}
 
 	window.WebSocket = new Proxy(Native, {
