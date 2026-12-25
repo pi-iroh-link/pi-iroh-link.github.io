@@ -13,6 +13,8 @@ const byId = (id) => document.getElementById(id);
 const frame = byId("pi");
 let link;
 let hiddenAt = 0;
+/** Where in Pi the frame starts: a tapped notification's session. */
+let opens = "/";
 
 function say(text, act, does) {
 	byId("status").textContent = text;
@@ -59,11 +61,16 @@ function deviceName() {
 	return [browser ?? "Browser", system].filter(Boolean).join(" · ");
 }
 
+/** Pi's address of `session`: an id alone, never a path of another's making. */
+const pathOf = (session) => `/at/w/${encodeURIComponent(session)}`;
+
 /** What the code's address says: the one-time code, and the relays when not n0's. It is taken out of the address. */
 function asked() {
 	const params = new URLSearchParams(location.hash.slice(1));
 	const code = params.get("pair");
-	if (code !== null) history.replaceState(null, "", "/");
+	const session = params.get("open");
+	if (session) opens = pathOf(session);
+	if (code !== null || session !== null) history.replaceState(null, "", "/");
 	return code === null ? undefined : { code, relays: params.get("relays") ?? "" };
 }
 
@@ -121,7 +128,7 @@ function open(state) {
 			}
 			if (now === "connected" && !shown) {
 				shown = true;
-				frame.src = localStorage.length === 0 ? SIGN_IN : "/";
+				frame.src = localStorage.length === 0 ? SIGN_IN : opens;
 				frame.hidden = false;
 				byId("notice").hidden = true;
 			}
@@ -174,11 +181,16 @@ async function serve({ head, body }, port) {
 navigator.serviceWorker?.startMessages();
 navigator.serviceWorker?.addEventListener("message", ({ data, ports }) => {
 	if (data?.link === "holds") ports[0].postMessage(link !== undefined);
+	if (data?.link === "open") {
+		opens = pathOf(data.session);
+		if (!frame.hidden) frame.src = opens;
+	}
 	if (data?.link === "request") void serve(data, ports[0]);
 });
 
-/** For `shim.js`: opens an upgraded request; its raw bytes then go both ways. */
+/** `push`: this page's worker shows notifications (`this-device.ts`). For `shim.js`, `upgrade`: opens an upgraded request; its raw bytes then go both ways. */
 window.piIrohLink = {
+	push: true,
 	upgrade: async (path, headers) => {
 		if (link === undefined) throw new Error("not connected");
 		const { head, stream } = await link.request({ method: "GET", path, headers, upgrade: true });

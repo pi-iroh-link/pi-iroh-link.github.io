@@ -35,6 +35,29 @@ self.addEventListener("fetch", (event) => {
 	else event.respondWith(file(event, url).catch((error) => unreachable(error)));
 });
 
+self.addEventListener("push", (event) => event.waitUntil(notify(event.data?.json() ?? {})));
+
+/** Shows that a session's turn ended, unless Pi is on screen (`connector/push-sw.js` does the same on a computer). */
+async function notify({ session, name, how }) {
+	const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+	if (pages.some(({ visibilityState }) => visibilityState === "visible")) return;
+	const body = how === "failed" ? "Failed" : "Finished, or waiting for you";
+	await self.registration.showNotification(name || "Pi", { body, tag: session, renotify: true, data: { session } });
+}
+
+self.addEventListener("notificationclick", (event) => {
+	event.notification.close();
+	event.waitUntil(openSession(event.notification.data?.session ?? ""));
+});
+
+/** Shows `session` in the tab that holds the connection, else in a new one. */
+async function openSession(session) {
+	const open = await shell().catch(() => undefined);
+	if (open === undefined) return self.clients.openWindow(`/#open=${encodeURIComponent(session)}`);
+	open.postMessage({ link: "open", session });
+	await open.focus();
+}
+
 /** One of the link page's own files: its host's, or the last copy when the host can't be reached. */
 async function own(path) {
 	const cache = await caches.open(KEPT);

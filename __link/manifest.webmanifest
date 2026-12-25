@@ -1,0 +1,7 @@
+{
+	"name": "Pi Roam",
+	"short_name": "Pi",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone"
+}
