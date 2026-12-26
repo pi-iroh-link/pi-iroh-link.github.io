@@ -39,7 +39,7 @@ self.addEventListener("push", (event) => event.waitUntil(notify(event.data?.json
 
 /** Shows that a session's turn ended, unless Pi is on screen, or another plugin's notification (`connector/push-sw.js` does the same on a computer). */
 async function notify(said) {
-	const { session, name, how, body, tag } = said;
+	const { session, name, how, body, tag, path } = said;
 	// Another plugin's notification says what no page of Pi's shows: it comes also while Pi is on screen.
 	if (body === undefined) {
 		const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -51,20 +51,26 @@ async function notify(said) {
 		body: text,
 		tag: about,
 		renotify: true,
-		data: { session },
+		data: { session, path },
 	});
 }
 
 self.addEventListener("notificationclick", (event) => {
 	event.notification.close();
-	event.waitUntil(openSession(event.notification.data?.session ?? ""));
+	event.waitUntil(openTapped(event.notification.data ?? {}));
 });
 
-/** Shows `session` in the tab that holds the connection, else in a new one. */
-async function openSession(session) {
+/**
+ * Shows `session`, or what another plugin's notification leads to (`path`; without one, Pi as it is), in the tab that
+ * holds the connection, else in a new one.
+ */
+async function openTapped({ session, path }) {
 	const open = await shell().catch(() => undefined);
-	if (open === undefined) return self.clients.openWindow(`/#open=${encodeURIComponent(session)}`);
-	open.postMessage({ link: "open", session });
+	if (open === undefined) {
+		const to = session ? `#open=${encodeURIComponent(session)}` : path ? `#at=${encodeURIComponent(path)}` : "";
+		return self.clients.openWindow(`/${to}`);
+	}
+	if (session || path) open.postMessage({ link: "open", session, path });
 	await open.focus();
 }
 

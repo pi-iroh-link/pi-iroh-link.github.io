@@ -13,7 +13,7 @@ const byId = (id) => document.getElementById(id);
 const frame = byId("pi");
 let link;
 let hiddenAt = 0;
-/** Where in Pi the frame starts: a tapped notification's session. */
+/** Where in Pi the frame starts: what a tapped notification is about. */
 let opens = "/";
 
 function say(text, act, does) {
@@ -61,16 +61,23 @@ function deviceName() {
 	return [browser ?? "Browser", system].filter(Boolean).join(" · ");
 }
 
-/** Pi's address of `session`: an id alone, never a path of another's making. */
-const pathOf = (session) => `/at/w/${encodeURIComponent(session)}`;
+/** An arrival address of Pi's and nothing else: anyone can write a link to this page (`arrival.ts` has the same). */
+const ARRIVAL = /^\/at\/w\/[\w~-][\w.~-]*(\/[\w~-][\w.~-]*)*(\?view=[\w.-]+)?$/;
+
+/** Pi's address of `session`, an id alone, or else `path` where it is an arrival address; `undefined`: neither. */
+function pathOf(session, path) {
+	if (session) return `/at/w/${encodeURIComponent(session)}`;
+	return typeof path === "string" && ARRIVAL.test(path) ? path : undefined;
+}
 
 /** What the code's address says: the one-time code, and the relays when not n0's. It is taken out of the address. */
 function asked() {
 	const params = new URLSearchParams(location.hash.slice(1));
 	const code = params.get("pair");
 	const session = params.get("open");
-	if (session) opens = pathOf(session);
-	if (code !== null || session !== null) history.replaceState(null, "", "/");
+	const at = params.get("at");
+	opens = pathOf(session, at) ?? opens;
+	if (code !== null || session !== null || at !== null) history.replaceState(null, "", "/");
 	return code === null ? undefined : { code, relays: params.get("relays") ?? "" };
 }
 
@@ -182,7 +189,9 @@ navigator.serviceWorker?.startMessages();
 navigator.serviceWorker?.addEventListener("message", ({ data, ports }) => {
 	if (data?.link === "holds") ports[0].postMessage(link !== undefined);
 	if (data?.link === "open") {
-		opens = pathOf(data.session);
+		const path = pathOf(data.session, data.path);
+		if (path === undefined) return;
+		opens = path;
 		if (!frame.hidden) frame.src = opens;
 	}
 	if (data?.link === "request") void serve(data, ports[0]);
